@@ -452,6 +452,11 @@ export class HookEventHandler {
         status,
         toolName,
       });
+      if (agent.hooksOnly) {
+        agent.lastHookToolId = hookToolId;
+        agent.lastHookToolStatus = status;
+        agent.lastHookToolName = toolName;
+      }
     }
     this.agents.broadcast({
       type: 'agentStatus',
@@ -782,6 +787,9 @@ export class HookEventHandler {
     agent.permissionSent = false;
     agent.hadToolsInTurn = false;
     agent.currentHookToolId = undefined;
+    agent.lastHookToolId = undefined;
+    agent.lastHookToolStatus = undefined;
+    agent.lastHookToolName = undefined;
     this.agents.broadcast({
       type: 'agentStatus',
       id: agentId,

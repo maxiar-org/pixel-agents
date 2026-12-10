@@ -8,6 +8,7 @@ import { hasPromotedBackgroundAgent } from './teamUtils.js';
  * 1. Team info first — webview needs team context before tool messages
  * 2. Regular tools
  * 3. Background tools with runInBackground + isTeammateSpawn flags, skipping promoted spawns
+ * 3b. The last tool of a hooks-only agent mid-turn (it keeps no tool maps)
  * 4. Waiting or active status
  * 5. Context usage
  */
@@ -67,6 +68,29 @@ export function resendAgentActivity(
         runInBackground: true,
         isTeammateSpawn: agent.teammateSpawnToolIds?.has(toolId) || undefined,
       });
+    }
+
+    // 3b. A hooks-only agent keeps no tool maps: replay its last tool, so a late
+    // client shows what it is doing instead of "Idle". A finished tool goes out
+    // done (the office keeps a done tool's text while the agent is active); a
+    // running one stays open for its PostToolUse.
+    if (
+      agent.hooksOnly &&
+      agent.turnActive &&
+      !agent.isWaiting &&
+      agent.activeToolStatuses.size === 0 &&
+      agent.lastHookToolId &&
+      agent.lastHookToolStatus
+    ) {
+      const toolId = agent.lastHookToolId;
+      send({
+        type: 'agentToolStart',
+        id,
+        toolId,
+        status: agent.lastHookToolStatus,
+        toolName: agent.lastHookToolName,
+      });
+      if (agent.currentHookToolId !== toolId) send({ type: 'agentToolDone', id, toolId });
     }
 
     // 4. Waiting status, or active: a turn between two tools has no live tool

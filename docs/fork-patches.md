@@ -65,3 +65,24 @@ Keep this list current. Every patch must be small, tested and removable.
 - Agents in a team are never renamed, so team routing (which always also needs `teamName` or `leadAgentId`) is unaffected.
 
 **Retirement:** fold into the push provider registry proposal (patch 1).
+
+## Patch 4: replay a hooks-only agent's last tool
+
+**Why:** a client that connects mid-turn showed a working OpenHands agent as "Idle". `resendAgentActivity` replays `activeToolStatuses`, but a hooks-only agent never fills it: hooks only broadcast the tool, and the transcript that fills the maps does not exist. The bridge also reports each tool after it finished, so between two tools there is nothing active to replay.
+
+**Files:**
+
+| File                                           | Change                                                                                                           |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `server/src/types.ts`                          | `lastHookToolId`, `lastHookToolStatus`, `lastHookToolName` on `AgentState`                                       |
+| `server/src/hookEventHandler.ts`               | PreToolUse stores them for hooks-only agents; turn end (`markAgentWaiting`) clears them                          |
+| `server/src/agentActivityResend.ts`            | Step 3b: mid-turn, a hooks-only agent with no tool maps replays its last tool (done, unless it is still running) |
+| `server/__tests__/agentActivityResend.test.ts` | Replay between tools, a running tool left open, nothing after the turn                                           |
+| `server/__tests__/openhandsProvider.test.ts`   | End to end: OpenHands ToolStart/ToolEnd, then a late client sees the tool; after TurnEnd it does not             |
+
+**Behavior:**
+
+- The office keeps a done tool's text while the agent is active, so the late client shows the same line as a client that was there all along.
+- Claude agents with a transcript are unchanged: their maps are filled, and the replay only runs when they are empty.
+
+**Retirement:** offer upstream together with patch 1; hooks-only agents from any provider hit the same gap.

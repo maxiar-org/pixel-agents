@@ -46,6 +46,11 @@ export interface AgentState {
   pendingClear?: boolean;
   /** Hook-generated tool ID for PreToolUse/PostToolUse correlation */
   currentHookToolId?: string;
+  /** Hooks-only agents keep no tool maps: the last tool of the turn, replayed to a
+   *  late client so it shows what the agent is doing instead of "Idle". Cleared at turn end. */
+  lastHookToolId?: string;
+  lastHookToolStatus?: string;
+  lastHookToolName?: string;
   /** Tool name from the most recent PreToolUse, used to correlate a later SubagentStart
    *  event with the parent tool that launched it. */
   currentHookToolName?: string;
