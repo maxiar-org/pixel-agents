@@ -39,6 +39,7 @@ import {
   copyHookScript,
   hookProviderById,
   hookProviders,
+  pushProviders,
 } from './providers/index.js';
 import { PixelAgentsServer } from './server.js';
 import {
@@ -320,7 +321,7 @@ async function main(): Promise<void> {
 
   try {
     // Create runtime first (before server.start, so we can pass it in)
-    const runtime = new AgentRuntime(store, claudeProvider);
+    const runtime = new AgentRuntime(store, claudeProvider, pushProviders);
 
     // Agents whose terminals outlived the last server (--pty-host): back in
     // the office before any browser connects.
