@@ -36,3 +36,13 @@ Keep this list current. Every patch must be small, tested and removable.
 - The area is the `cwd` basename (the project).
 
 **Retirement:** offer upstream a generic "push provider" registry. Drop this patch once upstream routes by provider id.
+
+## Patch 2: runtime dependency audit
+
+**Why:** `ws` 8.21.1 (through `@fastify/websocket`) is vulnerable to GHSA-37g9-w4hg-h9qr, a high-severity memory-exhaustion DoS through pongs. The office is served behind Cloudflare Access, but the WebSocket stays reachable.
+
+**Files:** `package-lock.json` only (`npm audit fix --omit=dev`): `ws` 8.23.2, `glob` 13.0.7, `minimatch` 10.2.6.
+
+**Remaining:** 2 moderate advisories in `glob`/`minimatch` through `@fastify/static`. Fixing them needs a semver-major bump. The patterns are the server's own static paths, not user input. Re-check on every sync.
+
+**Retirement:** drop once upstream's lockfile carries `ws` >= 8.22.3.
