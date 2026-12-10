@@ -88,11 +88,15 @@ export class AgentRuntime {
   /** Shadow-store watcher for unnamed background spawns (sub-agents). */
   readonly subagentWatch: SubagentWatch;
   private hookEventHandler: HookEventHandler;
+  /** [fork patch] Handlers of push providers, by provider id. */
+  private readonly pushHandlers = new Map<string, HookEventHandler>();
   private lifecycleCallbacks: RuntimeLifecycleCallbacks = {};
 
   constructor(
     private readonly store: AgentStateStore,
     private readonly provider: HookProvider,
+    /** [fork patch] Push providers (no transcript): one handler each, routed by id. */
+    pushProviders: readonly HookProvider[] = [],
   ) {
     // Wire module-level dependencies
     setDismissalTracker(this.dismissalTracker);
@@ -163,7 +167,7 @@ export class AgentRuntime {
     );
 
     // Wire hook lifecycle callbacks to shared agent operations
-    this.hookEventHandler.setLifecycleCallbacks({
+    const lifecycleCallbacks: Parameters<HookEventHandler['setLifecycleCallbacks']>[0] = {
       onExternalSessionDetected: (sessionId, transcriptPath, cwd) => {
         const projectDir = transcriptPath ? path.dirname(transcriptPath) : cwd;
         // Teammate session of a tracked lead? Attach it as a teammate character
@@ -288,7 +292,20 @@ export class AgentRuntime {
           this.removeAgent(agentId);
         }
       },
-    });
+    };
+    this.hookEventHandler.setLifecycleCallbacks(lifecycleCallbacks);
+    for (const pushProvider of pushProviders) {
+      const handler = new HookEventHandler(
+        store,
+        this.waitingTimers,
+        this.permissionTimers,
+        pushProvider,
+        new SessionRouter(),
+        this.watchAllSessions,
+      );
+      handler.setLifecycleCallbacks(lifecycleCallbacks);
+      this.pushHandlers.set(pushProvider.id, handler);
+    }
   }
 
   /** Register adapter-specific lifecycle callbacks. */
@@ -300,17 +317,20 @@ export class AgentRuntime {
 
   /** Route an incoming hook event to the appropriate agent. */
   handleHookEvent(providerId: string, event: Record<string, unknown>): void {
-    this.hookEventHandler.handleEvent(providerId, event as HookEvent);
+    const handler = this.pushHandlers.get(providerId) ?? this.hookEventHandler;
+    handler.handleEvent(providerId, event as HookEvent);
   }
 
   /** Register an agent with the hook event handler for session->agent mapping. */
   registerAgent(sessionId: string, agentId: number): void {
     this.hookEventHandler.registerAgent(sessionId, agentId);
+    for (const handler of this.pushHandlers.values()) handler.registerAgent(sessionId, agentId);
   }
 
   /** Unregister an agent from the hook event handler. */
   unregisterAgent(sessionId: string): void {
     this.hookEventHandler.unregisterAgent(sessionId);
+    for (const handler of this.pushHandlers.values()) handler.unregisterAgent(sessionId);
   }
 
   // ── Agent removal (shared cleanup) ──
@@ -600,6 +620,7 @@ export class AgentRuntime {
    */
   stop(): void {
     this.hookEventHandler.dispose();
+    for (const handler of this.pushHandlers.values()) handler.dispose();
     this.subagentWatch.dispose();
 
     if (this.projectScanTimer.current) {

@@ -13,8 +13,9 @@
 
 import type { HookProvider } from '../../../core/src/provider.js';
 import { claudeProvider } from './hook/claude/claude.js';
+import { openhandsProvider } from './hook/openhands/openhands.js';
 
-export { claudeProvider };
+export { claudeProvider, openhandsProvider };
 export { copyHookScript } from './hook/claude/claudeHookInstaller.js';
 
 /** Every bundled hook provider, in registration order. The consent gate loops
@@ -27,3 +28,8 @@ export const hookProviders: readonly HookProvider[] = [claudeProvider];
 export function hookProviderById(id: unknown): HookProvider | undefined {
   return typeof id === 'string' ? hookProviders.find((p) => p.id === id) : undefined;
 }
+
+/** [fork patch] Providers fed by an external bridge over /api/hooks/:providerId.
+ *  They install nothing, so they stay out of `hookProviders` (the consent gate's
+ *  list); the runtime routes their events by provider id. */
+export const pushProviders: readonly HookProvider[] = [openhandsProvider];
