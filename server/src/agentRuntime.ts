@@ -61,6 +61,9 @@ export interface RuntimeLifecycleCallbacks {
   onTeammateRemoved?: (teammateId: number, agent: AgentState, source: string) => void;
 }
 
+/** [fork patch] Longest agent name a push provider may set (the overlay ellipsizes anyway). */
+const MAX_PUSHED_AGENT_NAME = 40;
+
 export class AgentRuntime {
   // Per-agent timer Maps (shared by all fileWatcher/hookEventHandler operations)
   readonly fileWatchers = new Map<number, fs.FSWatcher>();
@@ -319,6 +322,28 @@ export class AgentRuntime {
   handleHookEvent(providerId: string, event: Record<string, unknown>): void {
     const handler = this.pushHandlers.get(providerId) ?? this.hookEventHandler;
     handler.handleEvent(providerId, event as HookEvent);
+    if (this.pushHandlers.has(providerId)) this.applyPushedAgentName(event);
+  }
+
+  /**
+   * [fork patch] A push provider's bridge may name its agent (`agent_name`, e.g. the
+   * dispatcher slot "El Code"). It rides on agentName, the overlay's role line, which
+   * is persisted and replayed to connecting clients like a Teammate's name. Only for
+   * agents outside a team, so team routing never sees it.
+   */
+  private applyPushedAgentName(event: Record<string, unknown>): void {
+    const raw = event['agent_name'];
+    const sessionId = event['session_id'];
+    if (typeof raw !== 'string' || typeof sessionId !== 'string') return;
+    const name = raw.trim().slice(0, MAX_PUSHED_AGENT_NAME);
+    if (!name) return;
+    for (const [id, agent] of this.store) {
+      if (agent.sessionId !== sessionId || agent.agentName === name) continue;
+      if (agent.teamName || agent.isTeamLead || agent.leadAgentId !== undefined) continue;
+      agent.agentName = name;
+      this.store.broadcast({ type: 'agentTeamInfo', id, agentName: name });
+      this.store.persist();
+    }
   }
 
   /** Register an agent with the hook event handler for session->agent mapping. */
