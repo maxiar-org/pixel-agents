@@ -89,6 +89,8 @@ export function resendAgentActivity(
         toolId,
         status: agent.lastHookToolStatus,
         toolName: agent.lastHookToolName,
+        // A tool waiting for approval: without it a late client loses "Needs approval".
+        permissionActive: agent.permissionSent || undefined,
       });
       if (agent.currentHookToolId !== toolId) send({ type: 'agentToolDone', id, toolId });
     }
