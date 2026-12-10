@@ -3,6 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { resendAgentActivity } from '../src/agentActivityResend.js';
 import { AgentRuntime } from '../src/agentRuntime.js';
 import { AgentStateStore } from '../src/agentStateStore.js';
 import { claudeProvider } from '../src/providers/hook/claude/claude.js';
@@ -209,6 +210,41 @@ describe('AgentRuntime routing for push providers', () => {
       agent_name: 'La Jeni',
     });
     expect(agent.agentName).toBeUndefined();
+  });
+
+  it('a client that connects mid-turn sees the last tool, not "Idle"', () => {
+    store = new AgentStateStore();
+    runtime = new AgentRuntime(store, claudeProvider, pushProviders);
+    runtime.watchAllSessions.current = true;
+    const cwd = dir();
+    runtime.handleHookEvent('openhands', {
+      hook_event_name: 'SessionStart',
+      session_id: 'conv-7',
+      cwd,
+    });
+    runtime.handleHookEvent('openhands', {
+      hook_event_name: 'ToolStart',
+      session_id: 'conv-7',
+      tool_id: 'exec-1',
+      tool_kind: 'execute',
+      title: 'flutter test',
+    });
+    runtime.handleHookEvent('openhands', {
+      hook_event_name: 'ToolEnd',
+      session_id: 'conv-7',
+      tool_id: 'exec-1',
+    });
+
+    const late: Record<string, unknown>[] = [];
+    resendAgentActivity((m) => late.push(m), store);
+    const start = late.find((m) => m.type === 'agentToolStart');
+    expect(start?.status).toContain('flutter test');
+    expect(late.map((m) => m.type)).toEqual(['agentToolStart', 'agentToolDone', 'agentStatus']);
+
+    runtime.handleHookEvent('openhands', { hook_event_name: 'TurnEnd', session_id: 'conv-7' });
+    const afterTurn: Record<string, unknown>[] = [];
+    resendAgentActivity((m) => afterTurn.push(m), store);
+    expect(afterTurn.some((m) => m.type === 'agentToolStart')).toBe(false);
   });
 
   it('without push providers, openhands events fall back to Claude and adopt nothing', () => {

@@ -301,6 +301,75 @@ describe('resendAgentActivity', () => {
     ]);
   });
 
+  it('replays the last tool of a hooks-only agent between two tools, marked done', () => {
+    const store = new AgentStateStore();
+    store.set(
+      1,
+      createTestAgent({
+        id: 1,
+        hooksOnly: true,
+        turnActive: true,
+        lastHookToolId: 'hook-1',
+        lastHookToolStatus: 'Running: npm test',
+        lastHookToolName: 'Bash',
+      }),
+    );
+    const sent: Array<Record<string, unknown>> = [];
+    resendAgentActivity((msg) => sent.push(msg), store);
+
+    expect(sent).toEqual([
+      {
+        type: 'agentToolStart',
+        id: 1,
+        toolId: 'hook-1',
+        status: 'Running: npm test',
+        toolName: 'Bash',
+      },
+      { type: 'agentToolDone', id: 1, toolId: 'hook-1' },
+      { type: 'agentStatus', id: 1, status: 'active' },
+    ]);
+  });
+
+  it('leaves a running hooks-only tool open, so its PostToolUse closes it', () => {
+    const store = new AgentStateStore();
+    store.set(
+      1,
+      createTestAgent({
+        id: 1,
+        hooksOnly: true,
+        turnActive: true,
+        currentHookToolId: 'hook-2',
+        lastHookToolId: 'hook-2',
+        lastHookToolStatus: 'Reading file.ts',
+        lastHookToolName: 'Read',
+      }),
+    );
+    const sent: Array<Record<string, unknown>> = [];
+    resendAgentActivity((msg) => sent.push(msg), store);
+
+    expect(sent.map((m) => m.type)).toEqual(['agentToolStart', 'agentStatus']);
+    expect(sent[0]).toMatchObject({ toolId: 'hook-2', status: 'Reading file.ts' });
+  });
+
+  it('does not replay a hooks-only tool once the turn is over', () => {
+    const store = new AgentStateStore();
+    store.set(
+      1,
+      createTestAgent({
+        id: 1,
+        hooksOnly: true,
+        isWaiting: true,
+        lastHookToolId: 'hook-1',
+        lastHookToolStatus: 'Running: npm test',
+        lastHookToolName: 'Bash',
+      }),
+    );
+    const sent: Array<Record<string, unknown>> = [];
+    resendAgentActivity((msg) => sent.push(msg), store);
+
+    expect(sent.map((m) => m.type)).toEqual(['agentStatus']);
+  });
+
   it('handles edge cases: empty store and multiple agents', () => {
     // Empty store
     let store = new AgentStateStore();
