@@ -4,6 +4,8 @@ import fastifyWebsocket from '@fastify/websocket';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import Fastify from 'fastify';
 
+import type { ActionsConfig } from './actionsRoutes.js';
+import { registerActionRoutes } from './actionsRoutes.js';
 import { agentCreatedMessage } from './agentMessages.js';
 import type { AgentRuntime } from './agentRuntime.js';
 import type { AgentStateStore } from './agentStateStore.js';
@@ -72,6 +74,8 @@ export interface HttpServerOptions {
    *  privileged standalone handshake may arrive under -- e.g. a reverse proxy's
    *  public name. See wsAuth.privilegedHostnames. */
   allowedHosts?: readonly string[];
+  /** [fork patch 5] Relay answers to a waiting push-provider agent (standalone only). */
+  actions?: ActionsConfig;
 }
 
 /** Result of createHttpServer(). */
@@ -121,6 +125,9 @@ export async function createHttpServer(options: HttpServerOptions): Promise<Http
   registerHealthRoute(app);
   registerHookRoute(app, options);
   registerUsageRoute(app, options);
+  if (!options.embedded && options.actions) {
+    registerActionRoutes(app, { ...options.actions, store: options.store });
+  }
   registerWebSocketRoute(app, options, allowedHostnames);
   registerTerminalRoutes(app, {
     token: options.token,

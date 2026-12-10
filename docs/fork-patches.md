@@ -86,3 +86,23 @@ Keep this list current. Every patch must be small, tested and removable.
 - Claude agents with a transcript are unchanged: their maps are filled, and the replay only runs when they are empty.
 
 **Retirement:** offer upstream together with patch 1; hooks-only agents from any provider hit the same gap.
+
+## Patch 5: answer a waiting agent from the office
+
+**Why:** in ai-dev-team, an agent that hits a question stops with `needs:human` and its character waits. Eduardo wants to read the question and answer it from the office instead of going to GitHub. The office only relays: the bridge owns the work item and the credential, and GitHub stays the source of truth.
+
+**Files:**
+
+| File                                                                                         | Change                                                                                                                                                                                                        |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `server/src/actionsRoutes.ts`                                                                | `GET /api/actions/question/:agentId` and `POST /api/actions/answer/:agentId` relay to `PIXEL_ACTIONS_URL` with `PIXEL_ACTIONS_TOKEN`; only for push-provider agents; the POST requires a same-origin `Origin` |
+| `server/src/httpServer.ts`, `server/src/server.ts`                                           | Register the routes in standalone mode when both variables are set                                                                                                                                            |
+| `server/src/agentRuntime.ts`                                                                 | Tag hooks-only agents with the push provider that feeds them (`providerId`)                                                                                                                                   |
+| `server/src/hookEventHandler.ts`, `server/src/types.ts`, `server/src/agentActivityResend.ts` | Store `awaitingInput` at turn end and replay it to late clients                                                                                                                                               |
+| `webview-ui/src/office/engine/officeState.ts`                                                | "Waiting for input" no longer expires after 2 s (it clears when the agent works again), and reaches a character created after the status arrived                                                              |
+| `webview-ui/src/office/answer/*`, `ToolOverlay.tsx`                                          | A selected waiting agent shows the question, a link to it, a text box and **Answer**                                                                                                                          |
+| Tests                                                                                        | `actionsRoutes.test.ts`, `openhandsProvider.test.ts`, `answerApi.test.ts`, `waitingForInput.test.ts`                                                                                                          |
+
+**Security:** the routes add no authentication of their own: they rely on the reverse proxy in front of the office (Cloudflare Access, "only Eduardo"). The POST requires `Origin` equal to `Host` (CSRF). The office never holds the credential the answer is written with; the bridge does, on an internal network.
+
+**Retirement:** the two webview fixes ("Waiting for input" sticky, late clients) and the `awaitingInput` replay are upstream bugs: offer them on their own. The relay is specific to an external bridge: offer it with the push provider registry (patch 1).

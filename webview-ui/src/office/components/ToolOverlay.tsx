@@ -19,6 +19,7 @@ import {
   TOOL_OVERLAY_VERTICAL_OFFSET,
 } from '../../constants.js';
 import type { SubagentCharacter } from '../../hooks/useExtensionMessages.js';
+import { AnswerPanel } from '../answer/AnswerPanel.js';
 import { ContextBar } from '../ContextBar.js';
 import { contextLeft } from '../contextGauge.js';
 import type { OfficeState } from '../engine/officeState.js';
@@ -369,6 +370,10 @@ export function ToolOverlay({
                   testId="context-gauge"
                   pct={Math.round(contextRatio * 100)}
                 />
+              )}
+              {/* [fork patch 5] A selected agent waiting on its human can be answered here. */}
+              {isSelected && !isSub && hasWaitingBubble && ch.waitingAwaitingInput && (
+                <AnswerPanel agentId={id} />
               )}
             </div>
           </Fragment>
