@@ -99,6 +99,10 @@ export const openhandsProvider: HookProvider = {
       case 'SessionEnd':
         event = { kind: 'sessionEnd', reason: str(raw['reason']) };
         break;
+      case 'PermissionRequest':
+        // The agent waits for a tool approval: the office shows "Needs approval".
+        event = { kind: 'permissionRequest' };
+        break;
       default:
         return null;
     }

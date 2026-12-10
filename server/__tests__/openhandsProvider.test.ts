@@ -49,6 +49,9 @@ describe('openhandsProvider.normalizeHookEvent', () => {
       awaitingInput: true,
     });
     expect(norm({ hook_event_name: 'SessionEnd', session_id: 's' })?.event.kind).toBe('sessionEnd');
+    expect(norm({ hook_event_name: 'PermissionRequest', session_id: 's' })?.event).toEqual({
+      kind: 'permissionRequest',
+    });
   });
 
   it('drops malformed events instead of guessing', () => {
@@ -245,6 +248,47 @@ describe('AgentRuntime routing for push providers', () => {
     const afterTurn: Record<string, unknown>[] = [];
     resendAgentActivity((m) => afterTurn.push(m), store);
     expect(afterTurn.some((m) => m.type === 'agentToolStart')).toBe(false);
+  });
+
+  it('a tool waiting for approval shows "Needs approval", also to a late client', () => {
+    store = new AgentStateStore();
+    runtime = new AgentRuntime(store, claudeProvider, pushProviders);
+    runtime.watchAllSessions.current = true;
+    start('mac-1', dir());
+    runtime.handleHookEvent('openhands', {
+      hook_event_name: 'ToolStart',
+      session_id: 'mac-1',
+      tool_id: 'toolu_1',
+      tool_kind: 'execute',
+      title: 'rm -rf build',
+    });
+    const agent = [...store.values()][0];
+    runtime.handleHookEvent('openhands', {
+      hook_event_name: 'PermissionRequest',
+      session_id: 'mac-1',
+    });
+    expect(agent.permissionSent).toBe(true);
+
+    const late: Record<string, unknown>[] = [];
+    resendAgentActivity((m) => late.push(m), store);
+    expect(late.find((m) => m.type === 'agentToolStart')).toMatchObject({
+      status: expect.stringContaining('rm -rf build'),
+      permissionActive: true,
+    });
+
+    runtime.handleHookEvent('openhands', {
+      hook_event_name: 'ToolEnd',
+      session_id: 'mac-1',
+      tool_id: 'toolu_1',
+    });
+    runtime.handleHookEvent('openhands', {
+      hook_event_name: 'ToolStart',
+      session_id: 'mac-1',
+      tool_id: 'toolu_2',
+      tool_kind: 'read',
+      title: 'a.ts',
+    });
+    expect(agent.permissionSent).toBe(false);
   });
 
   it('a client that connects after the agent asked sees "Waiting for input"', () => {

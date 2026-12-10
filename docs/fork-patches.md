@@ -106,3 +106,19 @@ Keep this list current. Every patch must be small, tested and removable.
 **Security:** the routes add no authentication of their own: they rely on the reverse proxy in front of the office (Cloudflare Access, "only Eduardo"). The POST requires `Origin` equal to `Host` (CSRF). The office never holds the credential the answer is written with; the bridge does, on an internal network.
 
 **Retirement:** the two webview fixes ("Waiting for input" sticky, late clients) and the `awaitingInput` replay are upstream bugs: offer them on their own. The relay is specific to an external bridge: offer it with the push provider registry (patch 1).
+
+## Patch 6: tool approval from a push provider
+
+**Why:** ai-dev-team also brings Eduardo's own Claude Code sessions (on his Mac) into the office, through the same push provider (CC-012, `oficina_colector.py`). When one of them stops for a tool approval, the office should say so, as it does for local Claude sessions. The push provider had no event for it.
+
+**Files:**
+
+| File                                               | Change                                                                                             |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `server/src/providers/hook/openhands/openhands.ts` | `PermissionRequest` normalizes to upstream's `permissionRequest` ("Needs approval", sound, bubble) |
+| `server/src/agentActivityResend.ts`                | Step 3b (patch 4) carries `permissionActive`, so a late client keeps "Needs approval"              |
+| `server/__tests__/openhandsProvider.test.ts`       | Normalization; live and late client; the next tool clears it                                       |
+
+**Behavior:** the same path as Claude's own `PermissionRequest` hook: the next `ToolStart` or the turn end clears it.
+
+**Retirement:** fold into the push provider registry proposal (patch 1); the step 3b line goes with patch 4.
