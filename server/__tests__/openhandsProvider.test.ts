@@ -154,6 +154,63 @@ describe('AgentRuntime routing for push providers', () => {
     expect(store.size).toBe(0);
   });
 
+  it('names the agent from agent_name once it is adopted, and only on change', () => {
+    store = new AgentStateStore();
+    runtime = new AgentRuntime(store, claudeProvider, pushProviders);
+    runtime.watchAllSessions.current = true;
+    const names: Record<string, unknown>[] = [];
+    store.on('broadcast', (m) => {
+      if ((m as Record<string, unknown>).type === 'agentTeamInfo')
+        names.push(m as Record<string, unknown>);
+    });
+    const cwd = dir();
+    // Before adoption (SessionStart alone is only pending) there is no agent to name.
+    runtime.handleHookEvent('openhands', {
+      hook_event_name: 'SessionStart',
+      session_id: 'conv-5',
+      cwd,
+      agent_name: 'El Code',
+    });
+    expect(names).toEqual([]);
+    for (const toolId of ['exec-1', 'exec-2']) {
+      runtime.handleHookEvent('openhands', {
+        hook_event_name: 'ToolStart',
+        session_id: 'conv-5',
+        tool_id: toolId,
+        tool_kind: 'execute',
+        title: 'flutter test',
+        agent_name: '  El Code  ',
+      });
+    }
+    const agent = [...store.values()][0];
+    expect(agent.agentName).toBe('El Code');
+    expect(agent.directoryName).toBe('qr-generator'); // the area key is untouched
+    expect(names).toEqual([{ type: 'agentTeamInfo', id: agent.id, agentName: 'El Code' }]);
+  });
+
+  it('ignores agent_name from Claude hooks and for team members', () => {
+    store = new AgentStateStore();
+    runtime = new AgentRuntime(store, claudeProvider, pushProviders);
+    runtime.watchAllSessions.current = true;
+    start('conv-6', dir());
+    const agent = [...store.values()][0];
+    agent.leadAgentId = 99;
+    runtime.handleHookEvent('openhands', {
+      hook_event_name: 'ToolEnd',
+      session_id: 'conv-6',
+      tool_id: 'exec-1',
+      agent_name: 'La Jeni',
+    });
+    expect(agent.agentName).toBeUndefined();
+    agent.leadAgentId = undefined;
+    runtime.handleHookEvent('claude', {
+      hook_event_name: 'Stop',
+      session_id: 'conv-6',
+      agent_name: 'La Jeni',
+    });
+    expect(agent.agentName).toBeUndefined();
+  });
+
   it('without push providers, openhands events fall back to Claude and adopt nothing', () => {
     store = new AgentStateStore();
     runtime = new AgentRuntime(store, claudeProvider);

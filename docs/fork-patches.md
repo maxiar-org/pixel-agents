@@ -46,3 +46,22 @@ Keep this list current. Every patch must be small, tested and removable.
 **Remaining:** 2 moderate advisories in `glob`/`minimatch` through `@fastify/static`. Fixing them needs a semver-major bump. The patterns are the server's own static paths, not user input. Re-check on every sync.
 
 **Retirement:** drop once upstream's lockfile carries `ws` >= 8.22.3.
+
+## Patch 3: agent name from a push provider
+
+**Why:** the office labels an agent by its directory (the repo), which is also the key of its Area. Eduardo wants the dispatcher slot shown too ("El Code", "El Claudio", "La Jeni"). Upstream has no way for a hook to name an agent.
+
+**Files:**
+
+| File                                         | Change                                                                                                                                          |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `server/src/agentRuntime.ts`                 | After a push provider's event, `agent_name` sets `agentName` (trimmed, max 40) on that session's agent, broadcast as `agentTeamInfo`; persisted |
+| `server/__tests__/openhandsProvider.test.ts` | Named once adopted, only on change, directory untouched; ignored for Claude hooks and team members                                              |
+
+**Behavior:**
+
+- The name rides on upstream's `agentName`, the overlay's role line above the activity (used for Teammates). No webview change.
+- It is replayed to connecting clients by `resendAgentActivity`.
+- Agents in a team are never renamed, so team routing (which always also needs `teamName` or `leadAgentId`) is unaffected.
+
+**Retirement:** fold into the push provider registry proposal (patch 1).
