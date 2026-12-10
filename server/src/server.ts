@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
+import { actionsFromEnv } from './actionsRoutes.js';
 import type { AgentRuntime } from './agentRuntime.js';
 import type { AgentStateStore } from './agentStateStore.js';
 import type {
@@ -147,6 +148,7 @@ export class PixelAgentsServer {
       ptyManager: options?.ptyManager,
       packageRoot: options?.packageRoot,
       allowedHosts: standalone?.allowedHosts,
+      actions: embedded ? undefined : actionsFromEnv(process.env),
     });
 
     this.app = app;

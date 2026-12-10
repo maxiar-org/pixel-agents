@@ -322,7 +322,25 @@ export class AgentRuntime {
   handleHookEvent(providerId: string, event: Record<string, unknown>): void {
     const handler = this.pushHandlers.get(providerId) ?? this.hookEventHandler;
     handler.handleEvent(providerId, event as HookEvent);
-    if (this.pushHandlers.has(providerId)) this.applyPushedAgentName(event);
+    if (this.pushHandlers.has(providerId)) {
+      this.tagPushProvider(providerId, event);
+      this.applyPushedAgentName(event);
+    }
+  }
+
+  /**
+   * [fork patch 5] Hooks-only agents are created without a provider. Record which
+   * push provider feeds one, so the answer relay (actionsRoutes) only ever acts on
+   * agents an external bridge owns -- never on a local Claude session.
+   */
+  private tagPushProvider(providerId: string, event: Record<string, unknown>): void {
+    const sessionId = event['session_id'];
+    if (typeof sessionId !== 'string') return;
+    for (const agent of this.store.values()) {
+      if (agent.sessionId === sessionId && agent.hooksOnly && !agent.providerId) {
+        agent.providerId = providerId;
+      }
+    }
   }
 
   /**

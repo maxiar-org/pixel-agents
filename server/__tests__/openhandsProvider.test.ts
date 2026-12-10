@@ -247,6 +247,42 @@ describe('AgentRuntime routing for push providers', () => {
     expect(afterTurn.some((m) => m.type === 'agentToolStart')).toBe(false);
   });
 
+  it('a client that connects after the agent asked sees "Waiting for input"', () => {
+    store = new AgentStateStore();
+    runtime = new AgentRuntime(store, claudeProvider, pushProviders);
+    runtime.watchAllSessions.current = true;
+    start('conv-9', dir());
+    runtime.handleHookEvent('openhands', {
+      hook_event_name: 'TurnEnd',
+      session_id: 'conv-9',
+      awaiting_input: true,
+    });
+    const late: Record<string, unknown>[] = [];
+    resendAgentActivity((m) => late.push(m), store);
+    expect(late.find((m) => m.type === 'agentStatus')).toMatchObject({
+      status: 'waiting',
+      awaitingInput: true,
+    });
+
+    runtime.handleHookEvent('openhands', { hook_event_name: 'TurnEnd', session_id: 'conv-9' });
+    const done: Record<string, unknown>[] = [];
+    resendAgentActivity((m) => done.push(m), store);
+    expect(done.find((m) => m.type === 'agentStatus')?.awaitingInput).toBeUndefined();
+  });
+
+  it('marks the agents a push provider feeds, and only those', () => {
+    store = new AgentStateStore();
+    runtime = new AgentRuntime(store, claudeProvider, pushProviders);
+    runtime.watchAllSessions.current = true;
+    start('conv-8', dir());
+    runtime.handleHookEvent('openhands', { hook_event_name: 'TurnEnd', session_id: 'conv-8' });
+    const agent = [...store.values()][0];
+    expect(agent.providerId).toBe('openhands');
+    agent.providerId = undefined;
+    runtime.handleHookEvent('claude', { hook_event_name: 'Stop', session_id: 'conv-8' });
+    expect(agent.providerId).toBeUndefined();
+  });
+
   it('without push providers, openhands events fall back to Claude and adopt nothing', () => {
     store = new AgentStateStore();
     runtime = new AgentRuntime(store, claudeProvider);
