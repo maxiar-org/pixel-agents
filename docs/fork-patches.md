@@ -122,3 +122,18 @@ Keep this list current. Every patch must be small, tested and removable.
 **Behavior:** the same path as Claude's own `PermissionRequest` hook: the next `ToolStart` or the turn end clears it.
 
 **Retirement:** fold into the push provider registry proposal (patch 1); the step 3b line goes with patch 4.
+
+## Patch 7: idle characters wander inside their area
+
+**Why:** with areas per repo and a shared, unzoned room, an idle character (for example a session waiting for its human) left its seat and wandered across the whole office, so it showed up in other repos' rooms. It should stay in its own room.
+
+**Files:**
+
+| File                                          | Change                                                                                                                                            |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `webview-ui/src/office/engine/officeState.ts` | `wanderTiles(ch)`: the walkable tiles of the seat's area, or the unzoned ones for an unzoned seat, cached per layout; passed to `updateCharacter` |
+| `webview-ui/test/wanderInArea.test.ts`        | Area seat, unzoned seat, no areas (upstream behavior) and a long idle run that never leaves the area                                              |
+
+**Behavior:** only the wander destination changes; the walk back to the seat is upstream's. Without areas, without a seat, or when the area has no free floor, a character may go anywhere, as upstream.
+
+**Retirement:** propose upstream as an option of the Areas feature.
