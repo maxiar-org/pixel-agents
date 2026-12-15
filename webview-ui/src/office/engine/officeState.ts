@@ -83,6 +83,8 @@ export class OfficeState {
   blockedTiles: Set<string>;
   furniture: FurnitureInstance[];
   walkableTiles: Array<{ col: number; row: number }>;
+  /** [fork patch 7] Walkable tiles by area label (null: unzoned), for wandering. */
+  private wanderTilesByArea: Map<string | null, Array<{ col: number; row: number }>> | null = null;
   characters: Map<number, Character> = new Map();
   /** [fork patch 5] "Waiting for input" told before the character exists (a late
    *  client restores agents only once the layout is built): applied on creation. */
@@ -164,6 +166,7 @@ export class OfficeState {
     this.blockedTiles = getBlockedTiles(this.layout.furniture);
     this.furniture = layoutToFurnitureInstances(this.layout.furniture);
     this.walkableTiles = getWalkableTiles(this.tileMap, this.blockedTiles);
+    this.wanderTilesByArea = null;
     // Pets are built last because they need walkableTiles populated for spawn.
     this.rebuildPetsFromLayout(this.layout);
   }
@@ -178,6 +181,7 @@ export class OfficeState {
     this.blockedTiles = getBlockedTiles(layout.furniture);
     this.rebuildFurnitureInstances();
     this.walkableTiles = getWalkableTiles(this.tileMap, this.blockedTiles);
+    this.wanderTilesByArea = null;
 
     // Shift character positions when grid expands left/up
     if (shift && (shift.col !== 0 || shift.row !== 0)) {
@@ -330,6 +334,29 @@ export class OfficeState {
     const idx = seat.seatRow * this.layout.cols + seat.seatCol;
     if (idx < 0 || idx >= tiles.length) return null;
     return tiles[idx] ?? null;
+  }
+
+  /**
+   * [fork patch 7] Where an idle character may wander: the walkable tiles of its
+   * seat's area, or the unzoned ones when its seat has no area. A character waiting
+   * for its human stays in its own room instead of crossing the whole office. Without
+   * areas, or when its area has no free floor, it may go anywhere, as upstream.
+   */
+  wanderTiles(ch: Character): Array<{ col: number; row: number }> {
+    const tiles = this.layout.areaTiles;
+    if (!ch.seatId || !tiles || tiles.length === 0) return this.walkableTiles;
+    if (!this.wanderTilesByArea) {
+      const byArea = new Map<string | null, Array<{ col: number; row: number }>>();
+      for (const tile of this.walkableTiles) {
+        const label = tiles[tile.row * this.layout.cols + tile.col] ?? null;
+        const list = byArea.get(label);
+        if (list) list.push(tile);
+        else byArea.set(label, [tile]);
+      }
+      this.wanderTilesByArea = byArea;
+    }
+    const own = this.wanderTilesByArea.get(this.seatZone(ch.seatId));
+    return own && own.length > 0 ? own : this.walkableTiles;
   }
 
   /**
@@ -1254,7 +1281,14 @@ export class OfficeState {
       } else {
         // Temporarily unblock own seat so character can pathfind to it
         this.withOwnSeatUnblocked(ch, () =>
-          updateCharacter(ch, dt, this.walkableTiles, this.seats, this.tileMap, this.blockedTiles),
+          updateCharacter(
+            ch,
+            dt,
+            this.wanderTiles(ch),
+            this.seats,
+            this.tileMap,
+            this.blockedTiles,
+          ),
         );
       }
 
